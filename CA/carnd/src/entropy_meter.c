@@ -20,8 +20,7 @@ struct EntropyMeter
   /* 2^h subsquences of lenght h */
   int      NSubsequences;
 
-  /* How many bits we measure */
-  int      TimeSteps;
+  size_t   complete_words;
 
   /* Auxiliar vars to track subsequences */
   int      Sum;
@@ -75,7 +74,7 @@ entropy_meter_reset (EntropyMeter * e)
   e->Sum = 1;
   e->CurrentSequence = 0;
   e->j = 1;
-  e->TimeSteps = 0;
+  e->complete_words = 0;
 }
 
 
@@ -92,6 +91,7 @@ entropy_meter_count (EntropyMeter * e, int value)
   if (e->j >= e->h)
   {
     e->Counter[e->CurrentSequence]++;
+    e->complete_words++;
     e->Sum = 1;
     e->CurrentSequence = 0;
     e->j = 1;
@@ -101,8 +101,6 @@ entropy_meter_count (EntropyMeter * e, int value)
     e->Sum *= 2;
     e->j++;
   }
-
-  e->TimeSteps++;
 }
 
 long double
@@ -112,20 +110,20 @@ entropy_meter_get_measure (EntropyMeter * e)
   long double p;
   int i;
 
-  ASSERT(e->TimeSteps > 0);
+  if (e->complete_words == 0)
+    return 0.0L;
 
   for (i = 0; i < e->NSubsequences; ++i)
   {
     if (e->Counter[i])
     {
-      p = ((long double) e->Counter[i]) /
-          (((long double) e->TimeSteps) / ((long double) e->h));
+      p = (long double)e->Counter[i] / e->complete_words;
 
       Eh += p * (logl(p) / M_LN2);
     }
   }
 
-  return -Eh;
+  return Eh == 0.0L ? 0.0L : -Eh;
 }
 
 #if 0
@@ -136,7 +134,7 @@ entropy_meter_get_measure_min_sq (EntropyMeter * e)
   int sum = 0;
   int max_each;
 
-  ASSERT(e->TimeSteps > 0);
+  ASSERT(e->complete_words > 0);
 
   max_each = e->NSubsequences * e->h;
 

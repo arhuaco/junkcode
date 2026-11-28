@@ -52,13 +52,18 @@ main(int argc, char *argv[])
 
   ca_init_random(ca);
 
-  while (nbytes >= 0)
+  while (nbytes > 0)
   {
     ca_iterate(ca, 1);
     nbytes = ca_to_file(ca, nbytes, p);
   }
 
-  fclose(p);
+  if (fclose(p) != 0)
+  {
+    perror("fclose");
+    ca_destroy(ca);
+    return EXIT_FAILURE;
+  }
   ca_destroy(ca);
 
   return EXIT_SUCCESS;

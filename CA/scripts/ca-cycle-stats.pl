@@ -1,6 +1,7 @@
 #!/usr/bin/perl -w
 
 use strict;
+use POSIX qw(SIGPIPE WIFSIGNALED WTERMSIG);
 my %RULES;
 
 my $start = shift or die "Missing parameter N1";
@@ -23,38 +24,47 @@ sub calc_with_size($)
 
     # Let's not find all cycles in "big" CAs
 
-    my $shorten = '';
-    
-    if ($size >= $SHORTEN_STATS_THRESHOLD and $SHORTEN_STATS_FOR_BIG_RULES)
-    {
-      $shorten = "| head -$SHORTEN_STATS_CYCLES_TO_CONSIDER";
+    my $shorten = $size >= $SHORTEN_STATS_THRESHOLD && $SHORTEN_STATS_FOR_BIG_RULES;
+    pipe(my $reader, my $writer) or die "Can't create cycle pipe: $!";
+    my $pid = fork();
+    die "Can't fork cafindcycles: $!" unless defined $pid;
+    if (!$pid) {
+      close $reader;
+      open(STDOUT, '>&', $writer) or die "Can't redirect stdout: $!";
+      open(STDERR, '>', '/dev/null') or die "Can't redirect stderr: $!";
+      close $writer;
+      exec './cafindcycles', $rule, $size;
+      die "Can't execute ./cafindcycles: $!";
     }
-
-    open(FINDCYCLE, "./ca-findcycles $rule $size 2>/dev/null $shorten |") || die ("Can't start ./ca-findcycles: $!");
+    close $writer;
 
     my $max_cycle = 0;
-    my $max_rule  = 0;
 
     my $avg_cycle = 0;
     my $ncycles = 0;
 
-    while(<FINDCYCLE>)
+    while ((!$shorten || $ncycles < $SHORTEN_STATS_CYCLES_TO_CONSIDER)
+           && defined(my $line = <$reader>))
     {
-      chomp;
+      chomp $line;
 
-      if ($_ > $max_cycle)
+      if ($line > $max_cycle)
       {
-        $max_cycle = $_;
-        $max_rule = $rule;
+        $max_cycle = $line;
       }
 
-      $avg_cycle += $_;
+      $avg_cycle += $line;
       $ncycles ++;
     }
 
-    close FINDCYCLE;
-    close DATA;
-  
+    close $reader or die "Error reading ./cafindcycles output: $!";
+    waitpid($pid, 0) == $pid or die "Can't wait for ./cafindcycles: $!\n";
+    my $status = $?;
+    my $stopped_at_limit = $shorten && $ncycles == $SHORTEN_STATS_CYCLES_TO_CONSIDER;
+    die "./cafindcycles failed for rule $rule size $size\n"
+      if $status && !($stopped_at_limit && WIFSIGNALED($status) && WTERMSIG($status) == SIGPIPE);
+    die "./cafindcycles produced no cycles for rule $rule size $size\n" unless $ncycles;
+
     $avg_cycle /= $ncycles;
 
     print "$size,$rule,$max_cycle,$avg_cycle,$ncycles\n";

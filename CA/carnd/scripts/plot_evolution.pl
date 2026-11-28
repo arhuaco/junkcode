@@ -14,8 +14,7 @@
 #      with more than one variable.
 
 use strict;
-use Fcntl;
-use POSIX qw(tmpnam);
+use File::Temp qw(tempfile);
 use Getopt::Long;
 
 my $opt_png  = 0;
@@ -25,25 +24,26 @@ my $HELP = "$0 [-png] [-x11] [bog.dat]\nIf you don't provide the bog.dat file I 
 
 die $HELP if
   !GetOptions('p|png'   => \$opt_png,
-              'h|help', => \$opt_help)
+              'h|help'  => \$opt_help)
   or
     $opt_help;
 
 $|++;
 
-my $GNUPLOT="/usr/bin/gnuplot";
-my $tmpfile;
-do { $tmpfile = tmpnam() } until sysopen(TMP, $tmpfile, O_RDWR|O_CREAT|O_EXCL);
+my $GNUPLOT = 'gnuplot';
+my ($data, $tmpfile) = tempfile(UNLINK => 1);
 
 while (<>)
 {
   if(/^(\d+)\s+([\d|e|\-|.]+)\s+([\d|e|\-|.]+)\s+([\d|e|\-|.]+)/)
   {
-    print TMP "$1 $2 $3 $4\n";
+    print {$data} "$1 $2 $3 $4\n";
   }
 }
 
-open(PLOT, "| $GNUPLOT -persist -") || die ("Can't start $GNUPLOT: $!");
+close($data) or die "Can't close temporary data file: $!\n";
+local $SIG{PIPE} = 'IGNORE';
+open(PLOT, '|-', $GNUPLOT, '-persist', '-') || die ("Can't start $GNUPLOT: $!");
 
 print PLOT 'set title "Generations vs. Fitness"'."\n";
 
@@ -59,6 +59,4 @@ print PLOT "plot  '$tmpfile' using 1:3 t \"maximum\" with lines,".
            "'' using 1:2 t \"average\" with lines,".
            "'' using 1:4 t \"minimum\" with lines\n";
 
-close(PLOT);
-close(TMP);
-unlink($tmpfile);
+close(PLOT) or die "$GNUPLOT failed while plotting\n";

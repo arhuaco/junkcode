@@ -11,7 +11,7 @@
 
 CA *ca1 = 0;
 
-inline float
+static float
 check_one(unsigned int rule, int N, int size, int is_random)
 {
   if (!ca1)
@@ -40,7 +40,7 @@ check_many(int lambda_bits, int N, int size, int is_random, int how_many)
   unsigned int i;
   FILE *p;
 
-  p = fopen(FILE_NAME, "w");
+  p = fopen(FILE_NAME, BINARY ? "wb" : "w");
 
   ASSERT(p);
 

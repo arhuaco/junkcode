@@ -2,6 +2,7 @@
 #include <entropy_meter.h>
 #include <util.h>
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -164,7 +165,7 @@ void ca_iterate (CA *ca, unsigned int steps)
 
         ASSERT(lookup >=0 && lookup <= 31);
 
-        ca->cell[col] = (ca->rule & (1 << lookup)) >> lookup;
+        ca->cell[col] = (ca->rule >> lookup) & 1u;
      }
   }
 }
@@ -176,25 +177,29 @@ void ca_iterate (CA *ca, unsigned int steps)
 int
 ca_to_file (CA *ca, int nbytes, FILE *p)
 {
-  static int CACHE_VAR = 0;
-  static int CACHE_COUNT = 0;
+  static uint32_t cache = 0;
+  static unsigned int bits = 0;
 
-  int i;
+  unsigned int i;
 
   ASSERT(ca);
   ASSERT(p);
+  ASSERT(nbytes >= 0 && nbytes % (int)sizeof(cache) == 0);
 
-  for (i = 0; i < ca->width ;++i)
+  for (i = 0; i < ca->width && nbytes > 0; ++i)
   {
-    CACHE_VAR |= ca->cell[i] << CACHE_COUNT;
-    CACHE_COUNT++;
+    cache |= (uint32_t)ca->cell[i] << bits;
 
-    if (CACHE_COUNT == sizeof (int) * 8)
+    if (++bits == 32)
     {
-      fwrite (&CACHE_VAR, sizeof (int), 1, p);
-      CACHE_COUNT = 0;
-      CACHE_VAR = 0;
-      nbytes -= sizeof (int);
+      if (fwrite(&cache, sizeof(cache), 1, p) != 1)
+      {
+        perror("fwrite");
+        exit(EXIT_FAILURE);
+      }
+      bits = 0;
+      cache = 0;
+      nbytes -= sizeof(cache);
     }
   }
 

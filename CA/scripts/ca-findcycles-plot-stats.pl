@@ -1,13 +1,10 @@
 #!/usr/bin/perl -w
 
-use Fcntl;
-use POSIX qw(tmpnam);
+use File::Temp qw(tempfile);
 
-my $GNUPLOT="/usr/bin/gnuplot";
-my $tmpfile;
+my $GNUPLOT = 'gnuplot';
 
-do { $tmpfile = tmpnam() }
-  until sysopen(TMP, $tmpfile, O_RDWR|O_CREAT|O_EXCL);
+my ($data, $tmpfile) = tempfile(UNLINK => 1);
 
 #print "$size,$rule,$max_cycle,$avg_cycle,$ncycles\n";
 #5,2589284954,5,2.33333333333333,3
@@ -50,7 +47,7 @@ while (<>)
      $max_avg{$last_size} /=  $count{$last_size};
      $avg_avg{$last_size} /=  $count{$last_size};
 
-     print TMP "$last_size $max_max{$last_size} $max_avg{$last_size} $avg_avg{$last_size}\n";
+     print {$data} "$last_size $max_max{$last_size} $max_avg{$last_size} $avg_avg{$last_size}\n";
      #print "$last_size $max_max{$last_size} $max_avg{$last_size} $avg_avg{$last_size}\n";
   }
 
@@ -65,9 +62,11 @@ while (<>)
   }
 }
 
-print_row;
+print_row if $last_size != -1;
+close($data) or die "Can't close temporary data file: $!\n";
 
-open(PLOT, "| $GNUPLOT -persist -") || die ("Can't start $GNUPLOT: $!");
+local $SIG{PIPE} = 'IGNORE';
+open(PLOT, '|-', $GNUPLOT, '-persist', '-') || die ("Can't start $GNUPLOT: $!");
 
 print PLOT 'set title "Cyclic behavior of good 1d r=2 CA PRNG"'."\n";
 
@@ -82,6 +81,4 @@ print PLOT "plot  '$tmpfile' using 1:2 t \"Maximum attained cycle length\" with 
            "'' using 1:3 t \"Average Maximum length\" with lines,".
            "'' using 1:4 t \"Average cycle length\" with lines\n";
 
-close(PLOT);
-close(TMP);
-unlink($tmpfile);
+close(PLOT) or die "$GNUPLOT failed while plotting\n";

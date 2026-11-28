@@ -28,6 +28,9 @@ void        ca_init_random      (CA *ca);
 void    ca_init_single(CA *ca);  
 
 /* Adds ca->width bits to the output buffer */
+/* Append native-endian 32-bit words, carrying partial words across calls.
+ * Use one stream per process; nbytes must be a nonnegative multiple of a word.
+ * Return the remaining byte budget. */
 int     ca_to_file (CA *ca, int nbytes, FILE *p);
 
 #endif

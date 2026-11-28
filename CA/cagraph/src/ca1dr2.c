@@ -137,7 +137,7 @@ void ca_iterate (CA *ca, unsigned int steps)
 
         ASSERT(lookup >=0 && lookup <= 31);
         
-        ca->cell[col] = (ca->rule & (1 << lookup)) >> lookup;
+        ca->cell[col] = (ca->rule >> lookup) & 1u;
      }
   }
 }
